@@ -168,7 +168,7 @@ export const AdminProvider = ({ children }: { children: ReactNode }) => {
                 classification: doc.classification || 'Public',
                 date: doc.date || new Date().toISOString().split('T')[0],
                 fileUrl: doc.fileUrl || '#',
-                is_active: doc.is_active // Add this to type
+                isActive: doc.is_active // Add this to type
             })));
         } catch (error) {
             console.error("Failed to fetch documents:", error);
@@ -177,7 +177,7 @@ export const AdminProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
-    const addDocument = async (doc: Omit<Document, 'id' | 'date' | 'is_active'> & { file?: File }) => {
+    const addDocument = async (doc: Omit<Document, 'id' | 'date' | 'isActive'> & { file?: File }) => {
         try {
             const formData = new FormData();
             formData.append('title', doc.title);
