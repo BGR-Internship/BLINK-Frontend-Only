@@ -1,19 +1,9 @@
-
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Trash2, Edit2, Shield, Filter, CheckCircle2 } from 'lucide-react';
+import { Search, Plus, Trash2, Edit2, Shield, Filter, CheckCircle2 } from 'lucide-react';
 import clsx from 'clsx';
 import { User, UserRole } from '../../context/AuthContext';
-import ConfirmModal from '../../components/ui/ConfirmModal';
-
-// Mock Data
-const MOCK_USERS: User[] = [
-    { id: '1', name: 'Super Admin', email: 'superadmin@blink.id', role: 'super_admin', division: 'IT Development' },
-    { id: '2', name: 'Admin User', email: 'admin@blink.id', role: 'admin', division: 'Human Capital' },
-    { id: '3', name: 'Regular User', email: 'user@blink.id', role: 'user', division: 'Logistics' },
-    { id: '4', name: 'Rafi Zandrapribumi', email: 'zandra@upnvyk.id', role: 'admin', division: 'Finance' },
-    { id: '5', name: 'Siti Aminah', email: 'siti@blink.id', role: 'admin', division: 'General Affair' },
-];
+import ConfirmModal from '../../components/ui/ConfirmModal.tsx';
 
 const RoleBadge = ({ role }: { role: UserRole }) => {
     const styles = {
@@ -36,10 +26,50 @@ const RoleBadge = ({ role }: { role: UserRole }) => {
 };
 
 const UserManagement = () => {
-    const [users, setUsers] = useState<User[]>(MOCK_USERS);
+    const [users, setUsers] = useState<User[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedRole, setSelectedRole] = useState<UserRole | 'all'>('all');
     const [deleteId, setDeleteId] = useState<string | null>(null);
+    const [loading, setLoading] = useState(true);
+
+    // Fetch Users
+    useEffect(() => {
+        fetchUsers();
+    }, []);
+
+    const fetchUsers = async () => {
+        try {
+            const response = await fetch('http://localhost:3000/api/users');
+            if (response.ok) {
+                const data = await response.json();
+                setUsers(data);
+            }
+        } catch (error) {
+            console.error("Failed to fetch users:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleRoleChange = async (userId: string, newRole: UserRole) => {
+        try {
+            const response = await fetch(`http://localhost:3000/api/users/${userId}/role`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ role: newRole })
+            });
+
+            if (response.ok) {
+                // Optimistic Update
+                setUsers(prev => prev.map(u => u.id === userId ? { ...u, role: newRole } : u));
+            } else {
+                alert("Failed to update role");
+            }
+        } catch (error) {
+            console.error("Error updating role:", error);
+            alert("Error updating role");
+        }
+    };
 
     const filteredUsers = users.filter(user => {
         const matchesSearch = user.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -53,6 +83,8 @@ const UserManagement = () => {
     };
 
     const confirmDelete = () => {
+        // Implement delete logic here if backend supports it
+        // For now just UI
         if (deleteId) {
             setUsers(prev => prev.filter(u => u.id !== deleteId));
             setDeleteId(null);
@@ -64,11 +96,17 @@ const UserManagement = () => {
             <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                        {/* <Shield className="text-secondary" /> */}
-                        Manajemen User
+                        Manajemen Pengguna
                     </h1>
                     <p className="text-slate-500 dark:text-slate-400 mt-2">Kelola akses dan peran pengguna</p>
                 </div>
+                {/* <button className={clsx(
+                    "flex items-center gap-2 px-4 py-2 text-white rounded-xl transition-colors shadow-lg",
+                    "bg-primary hover:bg-teal-600 shadow-primary/20"
+                )}>
+                    <Plus size={20} />
+                    <span>Tambah Pengguna</span>
+                </button> */}
             </header>
 
             <div className="bg-white dark:bg-slate-800 rounded-3xl border border-slate-100 dark:border-slate-700 shadow-sm overflow-hidden">
@@ -106,10 +144,11 @@ const UserManagement = () => {
                         <thead className="bg-slate-50 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-700">
                             <tr>
                                 <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400">Pengguna</th>
-                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400 hidden md:table-cell">Peran</th>
-                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400 hidden lg:table-cell">Divisi</th>
+                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400">Peran</th>
+                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400">Ubah Peran</th> {/* New Column */}
+                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400">Divisi</th>
                                 <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400">Status</th>
-                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400 text-right">Aksi</th>
+                                {/* <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400 text-right">Aksi</th> */}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-700 text-sm">
@@ -133,10 +172,25 @@ const UserManagement = () => {
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-6 py-4 hidden md:table-cell">
+                                        <td className="px-6 py-4">
                                             <RoleBadge role={user.role} />
                                         </td>
-                                        <td className="px-6 py-4 text-slate-600 dark:text-slate-300 hidden lg:table-cell">
+                                        {/* Role Changer */}
+                                        <td className="px-6 py-4">
+                                            {user.role !== 'super_admin' ? (
+                                                <select
+                                                    value={user.role}
+                                                    onChange={(e) => handleRoleChange(user.id, e.target.value as UserRole)}
+                                                    className="bg-white border border-slate-200 rounded-md text-xs py-1 px-2"
+                                                >
+                                                    <option value="user">User</option>
+                                                    <option value="admin">Admin</option>
+                                                </select>
+                                            ) : (
+                                                <span className="text-xs text-slate-400">Locked</span>
+                                            )}
+                                        </td>
+                                        <td className="px-6 py-4 text-slate-600 dark:text-slate-300">
                                             {user.division}
                                         </td>
                                         <td className="px-6 py-4">
@@ -144,11 +198,8 @@ const UserManagement = () => {
                                                 <CheckCircle2 size={12} /> Aktif
                                             </span>
                                         </td>
-                                        <td className="px-6 py-4 text-right">
+                                        {/* <td className="px-6 py-4 text-right">
                                             <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <button className="p-2 hover:bg-slate-100 dark:hover:bg-slate-600 rounded-lg text-slate-500 transition-colors" title="Edit">
-                                                    <Edit2 size={16} />
-                                                </button>
                                                 <button
                                                     onClick={() => handleDelete(user.id)}
                                                     className="p-2 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-900/30 dark:hover:text-rose-400 rounded-lg text-slate-500 transition-colors"
@@ -157,7 +208,7 @@ const UserManagement = () => {
                                                     <Trash2 size={16} />
                                                 </button>
                                             </div>
-                                        </td>
+                                        </td> */}
                                     </motion.tr>
                                 ))}
                             </AnimatePresence>
@@ -165,7 +216,7 @@ const UserManagement = () => {
                     </table>
                 </div>
 
-                {filteredUsers.length === 0 && (
+                {filteredUsers.length === 0 && !loading && (
                     <div className="p-12 text-center text-slate-500">
                         <div className="flex flex-col items-center">
                             <Shield size={48} className="mb-4 opacity-20" />
@@ -184,6 +235,7 @@ const UserManagement = () => {
                 confirmText="Hapus"
                 variant="danger"
             />
+
         </div>
     );
 };

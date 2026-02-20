@@ -47,6 +47,7 @@ const Topbar = ({ onMenuClick }: TopbarProps) => {
 
     const handleLogout = () => {
         logout();
+
         navigate('/login');
     };
 

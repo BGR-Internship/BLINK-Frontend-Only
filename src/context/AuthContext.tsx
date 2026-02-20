@@ -14,7 +14,7 @@ export interface User {
 
 interface AuthContextType {
     user: User | null;
-    login: (role: UserRole) => void;
+    login: (userData: User | UserRole, token?: string) => void;
     logout: () => void;
     isAuthenticated: boolean;
 }
@@ -28,18 +28,28 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         return storedUser ? JSON.parse(storedUser) : null;
     });
 
-    const login = (role: UserRole) => {
-        // Mock Login Logic
-        const mockUser: User = {
-            id: '1',
-            name: role === 'super_admin' ? 'Super Admin' : role === 'admin' ? 'Admin User' : 'Regular User',
-            email: `${role}@blink.id`,
-            role: role,
-            division: 'IT Development'
-        };
-        setUser(mockUser);
-        localStorage.setItem('blink_user', JSON.stringify(mockUser));
-        localStorage.setItem('blink_token', 'mock-token-123');
+    const login = (userData: User | UserRole, token?: string) => {
+        // If userData is a string, it's a role (legacy/demo support)
+        if (typeof userData === 'string') {
+            const mockUser: User = {
+                id: '1',
+                name: userData === 'super_admin' ? 'Super Admin' : userData === 'admin' ? 'Admin User' : 'Regular User',
+                email: `${userData}@blink.id`,
+                role: userData,
+                division: 'IT Development'
+            };
+            setUser(mockUser);
+            localStorage.setItem('blink_user', JSON.stringify(mockUser));
+            localStorage.setItem('blink_token', 'mock-token-123');
+            return;
+        }
+
+        // Real Login Logic
+        setUser(userData);
+        localStorage.setItem('blink_user', JSON.stringify(userData));
+        if (token) {
+            localStorage.setItem('blink_token', token);
+        }
     };
 
     const logout = () => {

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, Maximize2, Minimize2, Sparkles, MessageSquare } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import clsx from 'clsx';
 import BilaLogo from '../assets/bila-ai.png';
 
@@ -9,12 +10,8 @@ interface Message {
     id: string;
     text: string;
     sender: 'user' | 'bot';
-    source_documents?: any[];
     timestamp: Date;
 }
-
-// --- RUNPOD BACKEND URL ---
-const API_URL = "https://ui9oox4nr5tnfv-3000.proxy.runpod.net";
 
 const Chatbot = () => {
     const [isOpen, setIsOpen] = useState(false);
@@ -65,13 +62,12 @@ const Chatbot = () => {
         setIsLoading(true);
 
         try {
-            // Updated to use RunPod URL
-            const response = await fetch(`${API_URL}/api/chat`, {
+            const response = await fetch('http://localhost:3000/api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     message: newUserMessage.text,
-                    division: "General"
+                    division: "General" // Default division
                 }),
             });
 
@@ -82,36 +78,35 @@ const Chatbot = () => {
             }
 
             const fullText = data.reply || "Maaf, saya tidak mendapatkan respons.";
-            const sources = data?.source_documents || [];
 
+            // Create a bot message with empty text first
             const botMessageId = (Date.now() + 1).toString();
             const botMessage: Message = {
                 id: botMessageId,
                 text: "",
                 sender: 'bot',
-                source_documents: sources,
                 timestamp: new Date()
             };
 
             setMessages(prev => [...prev, botMessage]);
-            setIsLoading(false);
+            setIsLoading(false); // Stop "typing" indicator before streaming starts
 
             // Streaming Effect
             let currentText = "";
-            // const words = fullText.split(' ');
-            let charIndex = 0;
+            const words = fullText.split(' ');
+            let wordIndex = 0;
 
             const streamInterval = setInterval(() => {
-                if (charIndex < fullText.length) {
-                    currentText += fullText[charIndex];
+                if (wordIndex < words.length) {
+                    currentText += (wordIndex === 0 ? "" : " ") + words[wordIndex];
                     setMessages(prev => prev.map(m =>
                         m.id === botMessageId ? { ...m, text: currentText } : m
                     ));
-                    charIndex++;
+                    wordIndex++;
                 } else {
                     clearInterval(streamInterval);
                 }
-            }, 10);
+            }, 50); // Speed of streaming
 
         } catch (error) {
             console.error('Chat error:', error);
@@ -233,10 +228,7 @@ const Chatbot = () => {
                                         msg.sender === 'user' ? "justify-end" : "justify-start"
                                     )}
                                 >
-                                    <div className={clsx(
-                                        "flex max-w-[85%] gap-2",
-                                        msg.sender === 'user' ? "flex-row-reverse" : "flex-row"
-                                    )}>
+                                    <div className={clsx("flex max-w-[85%] gap-2", msg.sender === 'user' ? "flex-row-reverse" : "flex-row")}>
                                         {/* Avatar for Bot */}
                                         {msg.sender === 'bot' && (
                                             <div className="w-8 h-8 rounded-full bg-teal-50 p-0.5 mt-auto flex-shrink-0 border border-teal-100">
@@ -246,67 +238,46 @@ const Chatbot = () => {
 
                                         <div
                                             className={clsx(
-                                                "p-4 shadow-sm text-sm leading-relaxed relative group transition-all duration-200 break-words min-w-[80px]", // FIXED: Hapus whitespace-pre-wrap global
+                                                "p-4 shadow-sm text-sm leading-relaxed relative group transition-all duration-200 break-words whitespace-pre-wrap min-w-[80px]",
                                                 msg.sender === 'user'
-                                                    ? "bg-teal-500 text-white rounded-2xl rounded-tr-sm shadow-md shadow-teal-500/10 whitespace-pre-wrap" // FIXED: Hanya user pakai pre-wrap
+                                                    ? "bg-teal-500 text-white rounded-2xl rounded-tr-sm shadow-md shadow-teal-500/10"
                                                     : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-100 dark:border-slate-700 rounded-2xl rounded-tl-sm shadow-sm"
                                             )}
                                         >
                                             <div className="font-normal">
-                                                {msg.sender === 'bot' ? (
-                                                    // Tambahkan class [&>*:first-child]:mt-0 agar elemen pertama tidak punya margin atas
-                                                    <div className="prose prose-sm dark:prose-invert max-w-none text-slate-700 dark:text-slate-200 leading-relaxed [&>*:first-child]:mt-0">
-                                                        <ReactMarkdown
-                                                            components={{
-                                                                // Tweaking margin agar lebih rapat
-                                                                p: ({ node, ...props }) => <p className="mb-2 last:mb-0" {...props} />,
-                                                                ul: ({ node, ...props }) => <ul className="list-disc ml-4 mb-2 space-y-1" {...props} />,
-                                                                ol: ({ node, ...props }) => <ol className="list-decimal ml-4 mb-2 space-y-1" {...props} />,
-                                                                li: ({ node, ...props }) => <li className="pl-1" {...props} />,
-                                                                h1: ({ node, ...props }) => <h1 className="font-bold text-lg mb-2 mt-4" {...props} />,
-                                                                h2: ({ node, ...props }) => <h2 className="font-bold text-base mb-2 mt-3" {...props} />,
-                                                                h3: ({ node, ...props }) => <h3 className="font-bold text-sm mb-1 mt-2 uppercase text-teal-600 dark:text-teal-400" {...props} />,
-                                                                strong: ({ node, ...props }) => <strong className="font-bold text-slate-900 dark:text-white" {...props} />,
-                                                                blockquote: ({ node, ...props }) => <blockquote className="border-l-4 border-teal-500 pl-4 py-1 italic bg-slate-50 dark:bg-slate-800/50 rounded-r my-2" {...props} />,
-                                                                code: ({ node, ...props }) => <code className="bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded text-xs font-mono text-pink-500" {...props} />,
-                                                            }}
-                                                        >
-                                                            {msg.text || (isLoading ? "Mengetik..." : "")}
-                                                        </ReactMarkdown>
-                                                    </div>
-                                                ) : (
-                                                    msg.text
-                                                )}
-
-                                                {/* Render Sources for Bot (LOGIC FIXED) */}
-                                                {msg.sender === 'bot' && msg.source_documents && msg.source_documents.length > 0 && (
-                                                    <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/50">
-                                                        <p className="text-[10px] uppercase tracking-wider font-bold text-slate-400 mb-2 flex items-center gap-1">
-                                                            <Sparkles className="w-3 h-3" /> Referensi Dokumen
-                                                        </p>
-                                                        <div className="flex flex-wrap gap-2">
-                                                            {/* Logic deduplikasi yang lebih aman */}
-                                                            {(() => {
-                                                                const seen = new Set();
-                                                                return msg.source_documents.map((doc: any, idx: number) => {
-                                                                    // Buat identifier unik: NamaFile + Halaman
-                                                                    const uniqueKey = `${doc.source}-${doc.page}`;
-                                                                    if (seen.has(uniqueKey)) return null;
-                                                                    seen.add(uniqueKey);
-
-                                                                    return (
-                                                                        <span key={idx} className="inline-flex items-center gap-1 bg-teal-50 dark:bg-teal-900/20 border border-teal-100 dark:border-teal-800 text-teal-700 dark:text-teal-300 px-2 py-1 rounded-md text-[10px] font-medium">
-                                                                            📄 {doc.source}
-                                                                        </span>
-                                                                    );
-                                                                }).filter(Boolean); // Hapus null hasil duplikat
-                                                            })()}
-                                                        </div>
-                                                    </div>
-                                                )}
+                                                <div className={clsx(
+                                                    "font-normal markdown-content text-sm",
+                                                    "[&_ol>li>p]:inline [&_ul>li>p]:inline", // Fix for list item line breaks
+                                                    "[&_li]:mt-1" // Better spacing between list items
+                                                )}>
+                                                    {msg.sender === 'bot' ? (
+                                                        msg.text || (!isLoading ? "" : <span className="italic opacity-50">Mengetik...</span>) ? (
+                                                            <ReactMarkdown
+                                                                remarkPlugins={[remarkGfm]}
+                                                                components={{
+                                                                    ul: ({ node, ...props }) => <ul className="list-disc pl-4 my-2 space-y-1" {...props} />,
+                                                                    ol: ({ node, ...props }) => <ol className="list-decimal pl-4 my-2 space-y-1" {...props} />,
+                                                                    li: ({ node, ...props }) => <li className="pl-1 leading-relaxed" {...props} />,
+                                                                    p: ({ node, ...props }) => <p className="mb-2 last:mb-0 leading-relaxed" {...props} />,
+                                                                    strong: ({ node, ...props }) => <span className="font-bold text-teal-600 dark:text-teal-400" {...props} />,
+                                                                    blockquote: ({ node, ...props }) => <blockquote className="border-l-4 border-teal-500 pl-3 my-2 py-1 italic text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/50 rounded-r-lg text-xs" {...props} />,
+                                                                    a: ({ node, ...props }) => <a className="text-teal-600 hover:text-teal-700 underline underline-offset-2 decoration-teal-300 font-medium transition-colors" target="_blank" rel="noopener noreferrer" {...props} />,
+                                                                    table: ({ node, ...props }) => <div className="overflow-x-auto my-2 rounded-lg border border-slate-200 dark:border-slate-700"><table className="w-full text-left text-xs bg-white dark:bg-slate-800" {...props} /></div>,
+                                                                    thead: ({ node, ...props }) => <thead className="bg-slate-50 dark:bg-slate-700/50 uppercase text-slate-500 dark:text-slate-400 font-semibold" {...props} />,
+                                                                    th: ({ node, ...props }) => <th className="px-3 py-2 border-b border-slate-200 dark:border-slate-700" {...props} />,
+                                                                    td: ({ node, ...props }) => <td className="px-3 py-2 border-b border-slate-100 dark:border-slate-700/50 last:border-0" {...props} />,
+                                                                }}
+                                                            >
+                                                                {msg.text}
+                                                            </ReactMarkdown>
+                                                        ) : <span className="italic opacity-50">Mengetik...</span>
+                                                    ) : (
+                                                        msg.text
+                                                    )}
+                                                </div>
                                             </div>
                                             <span className={clsx(
-                                                "text-[10px] mt-1 block opacity-60 font-medium text-right uppercase tracking-tighter",
+                                                "text-[10px] mt-2 block opacity-60 font-medium text-right uppercase tracking-tighter",
                                                 msg.sender === 'user' ? "text-teal-100" : "text-slate-400"
                                             )}>
                                                 {msg.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -372,7 +343,7 @@ const Chatbot = () => {
                                     }}
                                     placeholder="Ketik pesan..."
                                     rows={1}
-                                    className="flex-1 bg-transparent border-none outline-none focus:ring-0 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 py-2.5 resize-none max-h-32 overflow-y-auto"
+                                    className="flex-1 bg-transparent border-none outline-none ring-0 focus:outline-none focus:ring-0 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 py-2.5 resize-none max-h-32 overflow-y-auto"
                                 />
                                 <button
                                     type="submit"

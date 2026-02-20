@@ -10,7 +10,8 @@ import {
     User,
     Palette,
     FileText,
-    Users
+    Users,
+    Grid // Import Grid icon
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '../context/AuthContext';
@@ -42,8 +43,9 @@ const Sidebar = ({ collapsed, setCollapsed, mobileOpen = false, setMobileOpen }:
         { icon: Home, label: "Dashboard", path: "/", roles: ['user', 'admin', 'super_admin'] },
         { icon: User, label: "Profil", path: "/profile", roles: ['user', 'admin', 'super_admin'] },
         { icon: Settings, label: "Pengaturan", path: "/settings", roles: ['user', 'admin', 'super_admin'] },
-        { icon: Users, label: "Manajemen User", path: "/admin/users", roles: ['super_admin'] },
+        { icon: Users, label: "Manajemen Pengguna", path: "/admin/users", roles: ['super_admin'] },
         { icon: Palette, label: "Konfigurasi Situs", path: "/admin/config", roles: ['super_admin'] },
+        { icon: Grid, label: "Manajemen Aplikasi", path: "/admin/applications", roles: ['super_admin'] }, // Add new item
         { icon: FileText, label: "Dokumen", path: "/admin/documents", roles: ['admin', 'super_admin'] },
     ];
 

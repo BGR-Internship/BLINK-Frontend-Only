@@ -8,31 +8,50 @@ export default function CampaignPopup() {
     const { siteConfig } = useAdmin();
     const [isOpen, setIsOpen] = useState(false);
     const [currentSlide, setCurrentSlide] = useState(0);
+    const [dbBanners, setDbBanners] = useState<any[]>([]);
 
-    const banners = siteConfig.popupBanners && siteConfig.popupBanners.length > 0 ? siteConfig.popupBanners : [];
+    useEffect(() => {
+        const fetchPopups = async () => {
+            try {
+                const res = await fetch('http://localhost:3000/api/popups');
+                const data = await res.json();
+                if (Array.isArray(data) && data.length > 0) {
+                    // Map DB format to expected format
+                    const formatted = data.map((p: any) => ({
+                        image: p.image_path.startsWith('http') ? p.image_path : `http://localhost:3000/${p.image_path}`,
+                        title: '', // DB doesn't have title field for popups currently, or we can add it later
+                        subtitle: ''
+                    }));
+                    setDbBanners(formatted);
+                }
+            } catch (error) {
+                console.error("Failed to fetch popups:", error);
+            }
+        };
+        fetchPopups();
+    }, []);
+
+    const banners = dbBanners.length > 0 ? dbBanners : (siteConfig.popupBanners || []);
     const hasMultiple = banners.length > 1;
 
-    // Auto-open logic
     useEffect(() => {
+        // Trigger popup on mount if active (using siteConfig switch) & has banners
         if (siteConfig.popupActive && banners.length > 0) {
-            // Check if user has dismissed it recently (optional, but good UX)
-            // const verified = localStorage.getItem('popup_dismissed_time');
-            // ... logic to check time. For now, open every session or page load as per strict config.
-            setIsOpen(true);
+            const timer = setTimeout(() => setIsOpen(true), 1000);
+            return () => clearTimeout(timer);
         }
     }, [siteConfig.popupActive, banners.length]);
 
-
     // Preload next image logic
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen || banners.length === 0) return;
         const nextIndex = (currentSlide + 1) % banners.length;
         const nextImage = banners[nextIndex]?.image;
         if (nextImage) {
             const img = new Image();
             img.src = nextImage;
         }
-    }, [isOpen, currentSlide, banners]);
+    }, [currentSlide, banners, isOpen]);
 
     // Auto-Slide Logic
     useEffect(() => {
@@ -43,26 +62,21 @@ export default function CampaignPopup() {
         return () => clearInterval(interval);
     }, [isOpen, hasMultiple, banners.length]);
 
-    // Reset slide index if banners change
-    useEffect(() => {
-        if (currentSlide >= banners.length) {
-            setCurrentSlide(0);
-        }
-    }, [banners.length]);
-
-
     const closePopup = () => setIsOpen(false);
-    const nextSlide = () => setCurrentSlide((prev) => (prev + 1) % banners.length);
-    const prevSlide = () => setCurrentSlide((prev) => (prev - 1 + banners.length) % banners.length);
 
-    const currentBanner = banners[currentSlide];
+    const nextSlide = () => {
+        if (banners.length === 0) return;
+        setCurrentSlide((prev) => (prev + 1) % banners.length);
+    };
 
-    // Safety check - if data is missing during render, show nothing or placeholder
-    if (!currentBanner && isOpen) return null;
+    const prevSlide = () => {
+        if (banners.length === 0) return;
+        setCurrentSlide((prev) => (prev - 1 + banners.length) % banners.length);
+    };
 
     return (
         <AnimatePresence>
-            {isOpen && currentBanner && (
+            {isOpen && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
                     {/* Backdrop */}
                     <motion.div
@@ -105,27 +119,27 @@ export default function CampaignPopup() {
                                     transition={{ duration: 0.3 }}
                                     className="w-full h-full relative group"
                                 >
-                                    {currentBanner.image ? (
+                                    {banners[currentSlide].image ? (
                                         <SmoothImage
-                                            src={currentBanner.image}
-                                            alt={currentBanner.title || "Banner"}
+                                            src={banners[currentSlide].image!}
+                                            alt={banners[currentSlide].title || "Banner"}
                                             className="w-full h-full"
                                             objectFit="contain"
                                         />
                                     ) : (
-                                        <div className={`w-full h-full bg-gradient-to-br ${currentBanner.color || 'from-slate-200 to-slate-300'} flex items-center justify-center p-8 text-center`}>
+                                        <div className={`w-full h-full bg-gradient-to-br ${banners[currentSlide].color || 'from-slate-200 to-slate-300'} flex items-center justify-center p-8 text-center`}>
                                             <div>
-                                                <h4 className="text-2xl font-bold text-white mb-2">{currentBanner.title}</h4>
-                                                <p className="text-white/90">{currentBanner.subtitle}</p>
+                                                <h4 className="text-2xl font-bold text-white mb-2">{banners[currentSlide].title}</h4>
+                                                <p className="text-white/90">{banners[currentSlide].subtitle}</p>
                                             </div>
                                         </div>
                                     )}
 
                                     {/* Optional Overlay Text for Images */}
-                                    {currentBanner.image && (currentBanner.title || currentBanner.subtitle) && (
+                                    {banners[currentSlide].image && (banners[currentSlide].title || banners[currentSlide].subtitle) && (
                                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex flex-col justify-end p-6 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                                            <h4 className="font-bold text-lg">{currentBanner.title}</h4>
-                                            <p className="text-sm text-slate-200">{currentBanner.subtitle}</p>
+                                            <h4 className="font-bold text-lg">{banners[currentSlide].title}</h4>
+                                            <p className="text-sm text-slate-200">{banners[currentSlide].subtitle}</p>
                                         </div>
                                     )}
                                 </motion.div>

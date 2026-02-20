@@ -1,24 +1,32 @@
-import { useState } from 'react';
-import { useAdmin } from '../../context/AdminContext';
-import { Trash2, FileText, Upload, Plus, Minus, Eye, Power, CheckCircle, XCircle, Search } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { useAdmin, Document } from '../../context/AdminContext';
+import { Trash2, FileText, Upload, Plus, Minus, Search } from 'lucide-react';
+import PDFPreviewModal from '../../components/PDFPreviewModal';
 import clsx from 'clsx';
 import { motion, AnimatePresence } from 'framer-motion';
 import ConfirmModal from '../../components/ui/ConfirmModal';
 
 const DocumentManager = () => {
-    const { documents, addDocument, deleteDocument, toggleDocument } = useAdmin();
-    const [isFormOpen, setIsFormOpen] = useState(false);
 
-    // Modal States
-    const [deleteId, setDeleteId] = useState<string | null>(null);
-    const [toggleId, setToggleId] = useState<string | null>(null);
-    const [showSuccessModal, setShowSuccessModal] = useState(false);
+    const [isFormOpen, setIsFormOpen] = useState(false);
 
     // Form State
     const [title, setTitle] = useState('');
     const [division, setDivision] = useState('Finance');
     const [docType, setDocType] = useState<'SKD' | 'SOP'>('SKD');
     const [classification, setClassification] = useState<'Public' | 'Private'>('Public');
+    const [file, setFile] = useState<File | null>(null);
+
+    // Preview State
+    const [previewDoc, setPreviewDoc] = useState<Document | null>(null);
+
+    // Modal State
+    const [deleteId, setDeleteId] = useState<string | null>(null);
+    const [toggleId, setToggleId] = useState<string | null>(null);
+    const [showSuccessModal, setShowSuccessModal] = useState(false);
+
+    const { documents, addDocument, deleteDocument, toggleDocument, refreshDocuments } = useAdmin();
+
     // Filter State
     const [filterDivision, setFilterDivision] = useState('All');
     const [filterType, setFilterType] = useState('All');
@@ -40,10 +48,19 @@ const DocumentManager = () => {
             matchesDate = doc.date <= endDate;
         }
 
-        const matchesSearch = doc.title.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesSearch = (doc.title || '').toLowerCase().includes(searchTerm.toLowerCase());
 
         return matchesDivision && matchesType && matchesDate && matchesSearch;
     });
+
+
+    // Polling for updates (every 2 seconds)
+    useEffect(() => {
+        const interval = setInterval(() => {
+            refreshDocuments();
+        }, 2000);
+        return () => clearInterval(interval);
+    }, [refreshDocuments]);
 
     const handleUpload = (e: React.FormEvent) => {
         e.preventDefault();
@@ -55,7 +72,7 @@ const DocumentManager = () => {
             division,
             classification,
             fileUrl: '#',
-            isActive: true
+            file: file || undefined // Pass file to context
         });
 
         // Reset
@@ -69,6 +86,12 @@ const DocumentManager = () => {
         setClassification('Public');
     };
 
+    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files[0]) {
+            setFile(e.target.files[0]);
+        }
+    };
+
     const handleDocTypeChange = (type: 'SKD' | 'SOP') => {
         setDocType(type);
         if (type === 'SOP') {
@@ -77,8 +100,8 @@ const DocumentManager = () => {
     };
 
     return (
-        <div className="space-y-6">
-            <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-8">
+            <header className="flex items-center justify-between">
                 <div>
                     <h1 className="text-3xl font-bold text-slate-800 dark:text-white">Manajemen Dokumen</h1>
                     <p className="text-slate-500 dark:text-slate-400 mt-2">Unggah dan kelola dokumen divisi</p>
@@ -86,18 +109,18 @@ const DocumentManager = () => {
                 <button
                     onClick={() => setIsFormOpen(!isFormOpen)}
                     className={clsx(
-                        "flex items-center gap-2 px-4 py-2 text-white rounded-xl transition-colors shadow-lg self-start md:self-auto",
+                        "flex items-center gap-2 px-4 py-2 text-white rounded-xl transition-colors shadow-lg",
                         isFormOpen
                             ? "bg-secondary hover:bg-orange-600 shadow-orange-500/20"
                             : "bg-primary hover:bg-teal-600 shadow-primary/20"
                     )}
                 >
                     {isFormOpen ? <Minus size={20} /> : <Plus size={20} />}
-                    <span>{isFormOpen ? "Tutup Form" : "Unggah Dokumen"}</span>
+                    <span>{isFormOpen ? "Unggah Dokumen" : "Unggah Dokumen"}</span>
                 </button>
             </header>
 
-            {/* Upload Form - Moved to Top */}
+            {/* Upload Form */}
             <AnimatePresence>
                 {isFormOpen && (
                     <motion.div
@@ -106,7 +129,7 @@ const DocumentManager = () => {
                         exit={{ height: 0, opacity: 0 }}
                         className="overflow-hidden"
                     >
-                        <form onSubmit={handleUpload} className="bg-white dark:bg-slate-800 rounded-3xl p-8 shadow-sm border border-slate-100 dark:border-slate-700 space-y-6">
+                        <form onSubmit={handleUpload} className="bg-white dark:bg-slate-800 rounded-3xl p-8 shadow-sm border border-slate-100 dark:border-slate-700 mb-8 space-y-6">
                             <h2 className="text-xl font-bold text-slate-800 dark:text-white border-b border-slate-100 dark:border-slate-700 pb-4">Dokumen Baru</h2>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -178,9 +201,15 @@ const DocumentManager = () => {
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Unggah Berkas</label>
-                                    <div className="border-2 border-dashed border-slate-200 dark:border-slate-600 rounded-xl p-4 flex flex-col items-center justify-center text-slate-400 hover:border-primary/50 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer">
+                                    <div className="relative border-2 border-dashed border-slate-200 dark:border-slate-600 rounded-xl p-4 flex flex-col items-center justify-center text-slate-400 hover:border-primary/50 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all cursor-pointer">
+                                        <input
+                                            type="file"
+                                            accept="application/pdf"
+                                            onChange={handleFileChange}
+                                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                        />
                                         <Upload size={24} className="mb-2" />
-                                        <span className="text-sm">Klik untuk unggah PDF</span>
+                                        <span className="text-sm">{file ? file.name : "Klik untuk unggah PDF"}</span>
                                     </div>
                                 </div>
                             </div>
@@ -194,7 +223,6 @@ const DocumentManager = () => {
                     </motion.div>
                 )}
             </AnimatePresence>
-
             {/* Unified Card: Filter + Table */}
             <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
 
@@ -279,16 +307,17 @@ const DocumentManager = () => {
                     )}
                 </div>
 
-                {/* Document Table */}
-                <div className="overflow-x-auto">
+
+                {/* Document List */}
+                <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
                     <table className="w-full text-left">
                         <thead className="bg-slate-50 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-700">
                             <tr>
                                 <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400">Dokumen</th>
-                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400 hidden sm:table-cell">Tipe</th>
-                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400 hidden md:table-cell">Divisi</th>
-                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400 hidden lg:table-cell">Tanggal</th>
-                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400 hidden xl:table-cell">Klasifikasi</th>
+                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400">Tipe</th>
+                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400">Divisi</th>
+                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400">Tanggal</th>
+                                <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400">Klasifikasi</th>
                                 <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400">Status</th>
                                 <th className="px-6 py-4 font-semibold text-slate-600 dark:text-slate-400 text-right">Aksi</th>
                             </tr>
@@ -298,20 +327,29 @@ const DocumentManager = () => {
                                 <tr key={doc.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-700/50 transition-colors">
                                     <td className="px-6 py-4">
                                         <div className="flex items-center gap-3">
-                                            <div className="p-2 bg-red-50 dark:bg-red-900/20 text-red-500 rounded-lg">
+                                            <div
+                                                onClick={() => doc.download_url && setPreviewDoc(doc)}
+                                                className="p-2 bg-red-50 dark:bg-red-900/20 text-red-500 rounded-lg cursor-pointer hover:bg-red-100 transition-colors"
+                                            >
                                                 <FileText size={20} />
                                             </div>
-                                            <span className="font-medium text-slate-700 dark:text-slate-200">{doc.title}</span>
+                                            <span
+                                                onClick={() => doc.download_url && setPreviewDoc(doc)}
+                                                className="font-medium text-slate-700 dark:text-slate-200 cursor-pointer hover:text-primary hover:underline transition-colors"
+                                                title="Click to preview"
+                                            >
+                                                {doc.title}
+                                            </span>
                                         </div>
                                     </td>
-                                    <td className="px-6 py-4 hidden sm:table-cell">
+                                    <td className="px-6 py-4">
                                         <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-1 rounded-md text-xs font-semibold">
                                             {doc.type}
                                         </span>
                                     </td>
-                                    <td className="px-6 py-4 text-slate-600 dark:text-slate-400 hidden md:table-cell">{doc.division}</td>
-                                    <td className="px-6 py-4 text-slate-500 dark:text-slate-500 text-sm hidden lg:table-cell">{doc.date}</td>
-                                    <td className="px-6 py-4 hidden xl:table-cell">
+                                    <td className="px-6 py-4 text-slate-600 dark:text-slate-400">{doc.division}</td>
+                                    <td className="px-6 py-4 text-slate-500 dark:text-slate-500 text-sm">{doc.date}</td>
+                                    <td className="px-6 py-4">
                                         <span className={clsx(
                                             "px-2.5 py-1 rounded-full text-xs font-medium",
                                             doc.classification === 'Public' ? "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300" : "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300"
@@ -320,57 +358,48 @@ const DocumentManager = () => {
                                         </span>
                                     </td>
                                     <td className="px-6 py-4">
-                                        <div className="flex items-center gap-2">
-                                            {doc.isActive ? (
-                                                <span className="flex items-center gap-1.5 text-xs font-medium bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 px-2.5 py-1 rounded-full">
-                                                    <CheckCircle size={12} />
-                                                    Active
-                                                </span>
-                                            ) : (
-                                                <span className="flex items-center gap-1.5 text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 px-2.5 py-1 rounded-full">
-                                                    <XCircle size={12} />
-                                                    Inactive
-                                                </span>
+                                        <button
+                                            onClick={() => setToggleId(doc.id)}
+                                            disabled={doc.status === 'ingesting'}
+                                            className={clsx(
+                                                "relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2",
+                                                doc.status === 'ingesting'
+                                                    ? 'bg-amber-400 cursor-wait'
+                                                    : doc.is_active ? 'bg-primary' : 'bg-slate-200 dark:bg-slate-600',
+                                                doc.status === 'ingesting' && "opacity-80"
                                             )}
-                                        </div>
+                                        >
+                                            <span
+                                                className={clsx(
+                                                    "inline-block h-4 w-4 transform rounded-full bg-white transition-transform flex items-center justify-center",
+                                                    doc.is_active ? 'translate-x-6' : 'translate-x-1'
+                                                )}
+                                            >
+                                                {doc.status === 'ingesting' && (
+                                                    <div className="w-3 h-3 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                                                )}
+                                            </span>
+                                        </button>
+                                        {doc.status === 'ingesting' && (
+                                            <span className="ml-2 text-xs text-amber-500 font-medium animate-pulse">
+                                                Proses...
+                                            </span>
+                                        )}
                                     </td>
                                     <td className="px-6 py-4 text-right">
-                                        <div className="flex items-center justify-end gap-2">
-                                            <button
-                                                onClick={() => window.open(doc.fileUrl, '_blank')}
-                                                className="p-2 text-slate-400 hover:text-primary hover:bg-primary/5 rounded-lg transition-colors"
-                                                title="View Document"
-                                            >
-                                                <Eye size={18} />
-                                            </button>
-
-                                            <button
-                                                onClick={() => setToggleId(doc.id)}
-                                                className={clsx(
-                                                    "p-2 rounded-lg transition-colors",
-                                                    doc.isActive
-                                                        ? "text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20"
-                                                        : "text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
-                                                )}
-                                                title={doc.isActive ? "Deactivate" : "Activate"}
-                                            >
-                                                <Power size={18} />
-                                            </button>
-
-                                            <button
-                                                onClick={() => setDeleteId(doc.id)}
-                                                className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
-                                                title="Delete Document"
-                                            >
-                                                <Trash2 size={18} />
-                                            </button>
-                                        </div>
+                                        <button
+                                            onClick={() => setDeleteId(doc.id)}
+                                            className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                                            title="Delete Document"
+                                        >
+                                            <Trash2 size={18} />
+                                        </button>
                                     </td>
                                 </tr>
                             ))}
                             {documents.length === 0 && (
                                 <tr>
-                                    <td colSpan={7} className="px-6 py-12 text-center text-slate-400">
+                                    <td colSpan={5} className="px-6 py-12 text-center text-slate-400">
                                         <div className="flex flex-col items-center">
                                             <FileText size={48} className="mb-4 opacity-20" />
                                             <p>Tidak ada dokumen ditemukan</p>
@@ -381,7 +410,6 @@ const DocumentManager = () => {
                         </tbody>
                     </table>
                 </div>
-
                 {/* Delete Confirmation Modal */}
                 <ConfirmModal
                     isOpen={!!deleteId}
@@ -412,16 +440,24 @@ const DocumentManager = () => {
                     onClose={() => setToggleId(null)}
                     onConfirm={() => {
                         const doc = documents.find(d => d.id === toggleId);
-                        if (doc) toggleDocument(doc.id, doc.isActive);
+                        if (doc) toggleDocument(doc.id, !!doc.is_active);
                     }}
-                    title={documents.find(d => d.id === toggleId)?.isActive ? "Deactivate Document?" : "Activate Document?"}
+                    title={documents.find(d => d.id === toggleId)?.is_active ? "Deactivate Document?" : "Activate Document?"}
                     message={
-                        documents.find(d => d.id === toggleId)?.isActive
+                        documents.find(d => d.id === toggleId)?.is_active
                             ? "This document will be hidden from users."
                             : "This document will be visible to users."
                     }
-                    confirmText={documents.find(d => d.id === toggleId)?.isActive ? "Deactivate" : "Activate"}
-                    variant={documents.find(d => d.id === toggleId)?.isActive ? "warning" : "info"}
+                    confirmText={documents.find(d => d.id === toggleId)?.is_active ? "Deactivate" : "Activate"}
+                    variant={documents.find(d => d.id === toggleId)?.is_active ? "warning" : "info"}
+                />
+
+                {/* Preview Modal */}
+                <PDFPreviewModal
+                    isOpen={!!previewDoc}
+                    onClose={() => setPreviewDoc(null)}
+                    fileUrl={previewDoc?.download_url || ''}
+                    title={previewDoc?.title || ''}
                 />
             </div>
         </div>

@@ -1,11 +1,12 @@
+import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AlertCircle, X, CheckCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, X, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 
 interface ConfirmModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onConfirm: () => void;
+    onConfirm?: () => void;
     title: string;
     message: string;
     confirmText?: string;
@@ -13,98 +14,134 @@ interface ConfirmModalProps {
     variant?: 'danger' | 'warning' | 'info' | 'success';
 }
 
-const ConfirmModal = ({
+const ConfirmModal: React.FC<ConfirmModalProps> = ({
     isOpen,
     onClose,
     onConfirm,
     title,
     message,
-    confirmText = "Confirm",
-    cancelText = "Cancel",
-    variant = 'danger'
-}: ConfirmModalProps) => {
+    confirmText,
+    cancelText = "Batal",
+    variant = "info"
+}) => {
+
+    const backdropVariants = {
+        hidden: { opacity: 0 },
+        visible: { opacity: 1 }
+    };
+
+    const modalVariants = {
+        hidden: { opacity: 0, scale: 0.95, y: 20 },
+        visible: { opacity: 1, scale: 1, y: 0 },
+        exit: { opacity: 0, scale: 0.95, y: 20 }
+    };
+
+    const getIcon = () => {
+        switch (variant) {
+            case 'danger': return <Trash2 size={28} className="text-white" />;
+            case 'warning': return <AlertTriangle size={28} className="text-white" />;
+            case 'success': return <CheckCircle2 size={28} className="text-white" />;
+            case 'info':
+            default: return <Info size={28} className="text-white" />;
+        }
+    };
+
+    const getHeaderColor = () => {
+        switch (variant) {
+            case 'danger': return 'bg-rose-500';
+            case 'warning': return 'bg-amber-500';
+            case 'success': return 'bg-emerald-500';
+            case 'info':
+            default: return 'bg-sky-500';
+        }
+    };
+
+    const getConfirmButtonClass = () => {
+        switch (variant) {
+            case 'danger': return 'bg-rose-500 hover:bg-rose-600 shadow-rose-500/30';
+            case 'warning': return 'bg-amber-500 hover:bg-amber-600 shadow-amber-500/30';
+            case 'success': return 'bg-emerald-500 hover:bg-emerald-600 shadow-emerald-500/30';
+            case 'info':
+            default: return 'bg-sky-500 hover:bg-sky-600 shadow-sky-500/30';
+        }
+    };
+
     return (
         <AnimatePresence>
             {isOpen && (
-                <>
-                    {/* Container for centering */}
-                    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-                        {/* Backdrop */}
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            onClick={onClose}
-                            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
-                        />
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+                    {/* Backdrop */}
+                    <motion.div
+                        className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+                        variants={backdropVariants}
+                        initial="hidden"
+                        animate="visible"
+                        exit="hidden"
+                        onClick={onClose}
+                    />
 
-                        {/* Modal */}
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                            className="relative w-full max-w-sm z-10"
-                        >
-                            <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl border border-slate-100 dark:border-slate-700 overflow-hidden">
-                                {/* Header */}
-                                <div className="p-6 pb-0 flex items-start justify-between">
-                                    <div className="flex items-center gap-3">
-                                        <div className={clsx(
-                                            "p-2 rounded-xl",
-                                            variant === 'danger' && "bg-red-50 dark:bg-red-900/20 text-red-500",
-                                            variant === 'warning' && "bg-amber-50 dark:bg-amber-900/20 text-amber-500",
-                                            variant === 'info' && "bg-blue-50 dark:bg-blue-900/20 text-blue-500",
-                                            variant === 'success' && "bg-emerald-50 dark:bg-emerald-900/20 text-emerald-500"
-                                        )}>
-                                            {variant === 'success' ? <CheckCircle size={24} /> : <AlertCircle size={24} />}
-                                        </div>
-                                        <div>
-                                            <h3 className="text-lg font-bold text-slate-800 dark:text-white">{title}</h3>
-                                        </div>
-                                    </div>
-                                    <button
-                                        onClick={onClose}
-                                        className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-                                    >
-                                        <X size={20} />
-                                    </button>
-                                </div>
+                    {/* Modal */}
+                    <motion.div
+                        className="relative w-full max-w-sm bg-white dark:bg-slate-800 rounded-3xl shadow-2xl overflow-hidden z-10"
+                        variants={modalVariants}
+                        initial="hidden"
+                        animate="visible"
+                        exit="exit"
+                        transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                    >
+                        {/* Header/Icon Area */}
+                        <div className={clsx("h-24 flex items-center justify-center relative overflow-hidden", getHeaderColor())}>
+                            {/* Decorative Circles */}
+                            <div className="absolute w-32 h-32 bg-white/20 rounded-full -top-10 -right-10 blur-xl" />
+                            <div className="absolute w-24 h-24 bg-white/10 rounded-full -bottom-10 -left-10 blur-lg" />
 
-                                {/* Body */}
-                                <div className="p-6">
-                                    <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                                        {message}
-                                    </p>
-                                </div>
-
-                                {/* Footer */}
-                                <div className="p-6 pt-0 flex gap-3">
-                                    <button
-                                        onClick={onClose}
-                                        className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-                                    >
-                                        {cancelText}
-                                    </button>
-                                    <button
-                                        onClick={() => {
-                                            onConfirm();
-                                            onClose();
-                                        }}
-                                        className={clsx(
-                                            "flex-1 px-4 py-2.5 rounded-xl text-white font-medium shadow-lg transition-all transform active:scale-95",
-                                            variant === 'danger' && "bg-red-500 hover:bg-red-600 shadow-red-500/20",
-                                            variant === 'warning' && "bg-amber-500 hover:bg-amber-600 shadow-amber-500/20",
-                                            variant === 'info' && "bg-blue-500 hover:bg-blue-600 shadow-blue-500/20",
-                                            variant === 'success' && "bg-emerald-500 hover:bg-emerald-600 shadow-emerald-500/20"
-                                        )}
-                                    >
-                                        {confirmText}
-                                    </button>
-                                </div>
+                            <div className="relative z-10 p-4 bg-white/20 rounded-2xl backdrop-blur-md shadow-lg">
+                                {getIcon()}
                             </div>
-                        </motion.div>
-                    </div>
-                </>
+
+                            <button
+                                onClick={onClose}
+                                className="absolute top-4 right-4 p-1 text-white/70 hover:text-white rounded-full hover:bg-white/20 transition-colors"
+                            >
+                                <X size={20} />
+                            </button>
+                        </div>
+
+                        {/* Content */}
+                        <div className="px-6 py-8 text-center">
+                            <h3 className="text-xl font-bold text-slate-800 dark:text-white mb-2">
+                                {title}
+                            </h3>
+                            <p className="text-slate-500 dark:text-slate-400 text-sm leading-relaxed">
+                                {message}
+                            </p>
+                        </div>
+
+                        {/* Actions */}
+                        <div className="p-6 pt-0 flex gap-3">
+                            <button
+                                onClick={onClose}
+                                className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                            >
+                                {cancelText}
+                            </button>
+                            {onConfirm && (
+                                <button
+                                    onClick={() => {
+                                        onConfirm();
+                                        onClose();
+                                    }}
+                                    className={clsx(
+                                        "flex-1 py-2.5 rounded-xl text-white font-bold shadow-lg transition-all transform active:scale-95",
+                                        getConfirmButtonClass()
+                                    )}
+                                >
+                                    {confirmText || "Confirm"}
+                                </button>
+                            )}
+                        </div>
+                    </motion.div>
+                </div>
             )}
         </AnimatePresence>
     );

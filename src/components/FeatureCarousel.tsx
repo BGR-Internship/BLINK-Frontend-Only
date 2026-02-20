@@ -1,55 +1,81 @@
 import { useState, useEffect } from 'react';
-import { useAdmin } from '../context/AdminContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronRight, ChevronLeft } from 'lucide-react';
 import SmoothImage from './ui/SmoothImage';
 
+import { useAdmin } from '../context/AdminContext';
+
 const FeatureCarousel = () => {
-
-
-    const gradients = [
-        "from-blue-600 to-indigo-600",
-        "from-purple-600 to-pink-600",
-        "from-orange-500 to-red-500",
-        "from-emerald-500 to-teal-600",
-        "from-slate-700 to-slate-900",
-        "from-cyan-600 to-blue-600",
-        "from-rose-500 to-orange-500",
-        "from-indigo-600 to-purple-800"
-    ];
-
-    const getGradientFromId = (id: string) => {
-        let hash = 0;
-        for (let i = 0; i < id.length; i++) {
-            hash = id.charCodeAt(i) + ((hash << 5) - hash);
-        }
-        const index = Math.abs(hash) % gradients.length;
-        return gradients[index];
-    };
-
     const { siteConfig } = useAdmin();
     const [current, setCurrent] = useState(0);
 
-    const slides = siteConfig.heroBanners && siteConfig.heroBanners.length > 0
-        ? siteConfig.heroBanners.map(banner => ({
-            ...banner,
-            // If image is uploaded: use random gradient. If no image: use user-selected color (or default)
-            color: banner.image ? getGradientFromId(banner.id) : (banner.color || "from-slate-700 to-slate-900")
-        }))
-        : [{
-            id: 'fallback-1',
-            title: "Welcome to Dashboard",
-            subtitle: "No active banner found.",
-            image: "",
-            color: "from-slate-700 to-slate-900"
-        }];
+    const [slides, setSlides] = useState<any[]>([{
+        id: 'loading',
+        title: "Loading...",
+        subtitle: "Please wait",
+        color: "from-slate-700 to-slate-900",
+        image: ""
+    }]);
+
+    useEffect(() => {
+        const fetchBanner = async () => {
+            try {
+                const res = await fetch('http://localhost:3000/api/banner');
+                const data = await res.json();
+
+                if (Array.isArray(data) && data.length > 0) {
+                    const mappedSlides = data.map((item: any) => {
+                        let imageUrl = item.image_path;
+                        if (!imageUrl.startsWith('http')) {
+                            imageUrl = `http://localhost:3000/${imageUrl}`;
+                        }
+
+                        return {
+                            id: String(item.id),
+                            title: item.title,
+                            subtitle: item.description,
+                            color: "from-blue-900 to-slate-900", // Can alternate colors if needed
+                            image: imageUrl
+                        };
+                    });
+                    setSlides(mappedSlides);
+                } else if (data && data.image_path) {
+                    // Fallback for single object response (backward compatibility)
+                    let imageUrl = data.image_path;
+                    if (!imageUrl.startsWith('http')) {
+                        imageUrl = `http://localhost:3000/${imageUrl}`;
+                    }
+
+                    setSlides([{
+                        id: String(data.id),
+                        title: data.title,
+                        subtitle: data.description,
+                        color: "from-blue-900 to-slate-900",
+                        image: imageUrl
+                    }]);
+                } else {
+                    // Fallback
+                    setSlides([{
+                        id: 'fallback-1',
+                        title: "Welcome to Dashboard",
+                        subtitle: "No active banner found.",
+                        color: "from-slate-700 to-slate-900",
+                        image: ""
+                    }]);
+                }
+            } catch (err) {
+                console.error("Failed to fetch banner:", err);
+            }
+        };
+        fetchBanner();
+    }, []);
 
     useEffect(() => {
         const timer = setInterval(() => {
             setCurrent((prev) => (prev + 1) % slides.length);
         }, 5000);
         return () => clearInterval(timer);
-    }, [slides.length]);
+    }, []);
 
     const nextSlide = () => setCurrent((prev) => (prev + 1) % slides.length);
     const prevSlide = () => setCurrent((prev) => (prev - 1 + slides.length) % slides.length);

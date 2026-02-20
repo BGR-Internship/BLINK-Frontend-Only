@@ -4,9 +4,6 @@ import { Eye, EyeOff, RefreshCw, Code2, Shield, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import logo from '../assets/BGR_logo.png';
 
-// Reverted to localhost because lhr.life is blocked by FortiGuard
-const API_URL = "https://lindsay-unreviewable-nannette.ngrok-free.dev";
-
 const Login = () => {
     const navigate = useNavigate();
     const [showPassword, setShowPassword] = useState(false);
@@ -34,10 +31,7 @@ const Login = () => {
         setErrorMsg("");
 
         try {
-            console.log(`🚀 Attempting login to: ${API_URL}/login`);
-            console.log("Payload:", { nik: formData.nik, password: '***' });
-
-            const response = await fetch(`${API_URL}/login`, {
+            const response = await fetch('http://localhost:3000/api/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -46,22 +40,18 @@ const Login = () => {
                 })
             });
 
-            console.log(`📡 Response Status: ${response.status} ${response.statusText}`);
             const data = await response.json();
-            console.log("📦 Response Data:", data);
 
             if (response.ok) {
-                console.log("✅ Login Success!");
-                localStorage.setItem('blink_token', data.token);
-                localStorage.setItem('blink_user', JSON.stringify(data.user));
+                // Use the login function from context to update state immediately
+                login(data.user, data.token);
                 navigate('/');
             } else {
-                console.warn("⚠️ Login Failed:", data.message);
                 setErrorMsg(data.message || "Login failed");
             }
         } catch (error) {
-            console.error("❌ Connection Error (Network/CORS?):", error);
-            setErrorMsg("Cannot connect to the server. Check console for details.");
+            console.error("Connection Error:", error);
+            setErrorMsg("Cannot connect to the server. Is backend running?");
         } finally {
             setIsLoading(false);
         }
@@ -142,8 +132,7 @@ const Login = () => {
                 </div>
 
                 {/* Actions */}
-                <div className="pt-2 sp
-                ace-y-4 text-center">
+                <div className="pt-2 space-y-4 text-center">
                     <button
                         type="submit"
                         disabled={isLoading}

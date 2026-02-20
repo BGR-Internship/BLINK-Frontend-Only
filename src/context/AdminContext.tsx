@@ -1,9 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import defaultBanner from '../assets/banner.jpg';
 
-// --- BACKEND URL ---
-const API_URL = "https://lindsay-unreviewable-nannette.ngrok-free.dev";
-
 // Types
 export interface Banner {
     id: string;
@@ -28,17 +25,19 @@ export interface Document {
     classification: 'Public' | 'Private';
     date: string;
     fileUrl: string; // Mock url
-    isActive: boolean;
+    download_url?: string; // Real URL from backend
+    is_active?: boolean;
+    status: string; // 'active', 'inactive', 'ingesting', 'error'
 }
 
 interface AdminContextType {
     siteConfig: SiteConfig;
     updateSiteConfig: (config: Partial<SiteConfig>) => void;
-    refreshConfig: () => void;
     documents: Document[];
-    addDocument: (doc: Omit<Document, 'id' | 'date' | 'is_active'> & { file?: File }) => void;
+    addDocument: (doc: Omit<Document, 'id' | 'date' | 'is_active' | 'status'> & { file?: File }) => void;
     deleteDocument: (id: string) => void;
     toggleDocument: (id: string, currentStatus: boolean) => void;
+    refreshDocuments: () => Promise<void>;
 }
 
 // Default Config
@@ -69,20 +68,20 @@ const defaultSiteConfig: SiteConfig = {
     popupBanners: [
         {
             id: 'p1',
-            title: "Perhatian",
-            subtitle: "Harap perhatikan.",
+            title: "Pengumuman Penting",
+            subtitle: "Harap perhatikan jadwal maintenance sistem.",
             image: defaultBanner,
             color: "from-slate-800 to-slate-900"
         }
     ],
-    popupTitle: "Pengumuman",
+    popupTitle: "Pengumuman Penting",
     popupActive: true,
 };
 
 // Mock Initial Documents
 const initialDocuments: Document[] = [
-    { id: '1', title: 'Q1 Financial Report', type: 'SKD', division: 'Finance', classification: 'Private', date: '2024-03-01', fileUrl: '#', isActive: true },
-    { id: '2', title: 'Employee Handbook 2024', type: 'SOP', division: 'HR', classification: 'Public', date: '2024-01-15', fileUrl: '#', isActive: true },
+    { id: '1', title: 'Q1 Financial Report', type: 'SKD', division: 'Finance', classification: 'Private', date: '2024-03-01', fileUrl: '#', status: 'inactive' },
+    { id: '2', title: 'Employee Handbook 2024', type: 'SOP', division: 'HR', classification: 'Public', date: '2024-01-15', fileUrl: '#', status: 'active' },
 ];
 
 const AdminContext = createContext<AdminContextType | undefined>(undefined);
@@ -93,46 +92,21 @@ export const AdminProvider = ({ children }: { children: ReactNode }) => {
 
     useEffect(() => {
         fetchDocuments();
-        fetchConfig();
+        fetchSettings();
     }, []);
 
-    const fetchConfig = async () => {
+    const fetchSettings = async () => {
         try {
-            // 1. Settings
-            const setRes = await fetch(`${API_URL}/api/settings`);
-            const setData = await setRes.json();
-
-            // 2. Banners
-            const banRes = await fetch(`${API_URL}/api/banner`);
-            const banData = await banRes.json();
-            const mappedBanners = Array.isArray(banData) ? banData.map((b: any) => ({
-                id: String(b.id),
-                title: b.title,
-                subtitle: b.description,
-                image: b.image_path || b.image,
-                color: b.color || 'from-blue-600 to-indigo-600'
-            })) : [];
-
-            // 3. Popups
-            const popRes = await fetch(`${API_URL}/api/popups`);
-            const popData = await popRes.json();
-            const mappedPopups = Array.isArray(popData) ? popData.map((p: any) => ({
-                id: String(p.id),
-                title: p.title || 'Popup',
-                subtitle: p.description || '',
-                image: p.image_path || p.image,
-                color: p.color
-            })) : [];
-
-            setSiteConfig(prev => ({
-                ...prev,
-                popupActive: setData ? (setData.popup_active === '1' || setData.popup_active === 'true') : prev.popupActive,
-                heroBanners: mappedBanners.length > 0 ? mappedBanners : prev.heroBanners,
-                popupBanners: mappedPopups.length > 0 ? mappedPopups : prev.popupBanners
-            }));
-
+            const res = await fetch('http://localhost:3000/api/settings');
+            const data = await res.json();
+            if (data) {
+                setSiteConfig(prev => ({
+                    ...prev,
+                    popupActive: data.popup_active === '1' || data.popup_active === 'true'
+                }));
+            }
         } catch (e) {
-            console.error("Failed to fetch site config", e);
+            console.error("Failed to fetch settings", e);
         }
     };
 
@@ -143,7 +117,7 @@ export const AdminProvider = ({ children }: { children: ReactNode }) => {
         // Persist specific keys to DB
         if (newConfig.popupActive !== undefined) {
             try {
-                await fetch(`${API_URL}/api/settings`, {
+                await fetch('http://localhost:3000/api/settings', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ popup_active: newConfig.popupActive ? '1' : '0' })
@@ -156,19 +130,21 @@ export const AdminProvider = ({ children }: { children: ReactNode }) => {
 
     const fetchDocuments = async () => {
         try {
-            const response = await fetch(`${API_URL}/api/documents`);
+            const response = await fetch('http://localhost:3000/api/documents');
             const data = await response.json();
             // Map properly if needed, but assuming API matches Document type roughly
             // API returns: id, title, division, classification, date, is_active
             setDocuments(data.map((doc: any) => ({
-                id: doc.id,
-                title: doc.title,
-                type: doc.title.toLowerCase().includes('sop') ? 'SOP' : 'SKD', // Auto-detect or logic
-                division: doc.division,
+                id: doc.id || doc.filename || Math.random().toString(),
+                title: doc.title || doc.filename || 'Untitled Document',
+                type: doc.doc_type || doc.type || 'SKD',
+                division: doc.division || 'General',
                 classification: doc.classification || 'Public',
                 date: doc.date || new Date().toISOString().split('T')[0],
-                fileUrl: doc.fileUrl || '#',
-                is_active: doc.is_active // Add this to type
+                fileUrl: '#',
+                download_url: doc.download_url,
+                is_active: doc.status === 'active' || doc.status === 'Active',
+                status: doc.status || 'inactive'
             })));
         } catch (error) {
             console.error("Failed to fetch documents:", error);
@@ -177,7 +153,7 @@ export const AdminProvider = ({ children }: { children: ReactNode }) => {
         }
     };
 
-    const addDocument = async (doc: Omit<Document, 'id' | 'date' | 'is_active'> & { file?: File }) => {
+    const addDocument = async (doc: Omit<Document, 'id' | 'date' | 'is_active' | 'status'> & { file?: File }) => {
         try {
             const formData = new FormData();
             formData.append('title', doc.title);
@@ -187,7 +163,7 @@ export const AdminProvider = ({ children }: { children: ReactNode }) => {
                 formData.append('file', doc.file);
             }
 
-            const response = await fetch(`${API_URL}/api/documents`, {
+            const response = await fetch('http://localhost:3000/api/documents', {
                 method: 'POST',
                 body: formData,
             });
@@ -209,7 +185,7 @@ export const AdminProvider = ({ children }: { children: ReactNode }) => {
 
     const toggleDocument = async (id: string, currentStatus: boolean) => {
         try {
-            await fetch(`${API_URL}/api/documents/toggle`, {
+            await fetch('http://localhost:3000/api/documents/toggle', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ id, is_active: !currentStatus })
@@ -221,7 +197,7 @@ export const AdminProvider = ({ children }: { children: ReactNode }) => {
     };
 
     return (
-        <AdminContext.Provider value={{ siteConfig, updateSiteConfig, refreshConfig: fetchConfig, documents, addDocument, deleteDocument, toggleDocument }}>
+        <AdminContext.Provider value={{ siteConfig, updateSiteConfig, documents, addDocument, deleteDocument, toggleDocument, refreshDocuments: fetchDocuments }}>
             {children}
         </AdminContext.Provider>
     );

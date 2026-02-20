@@ -25,9 +25,9 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { Grid, Check, X, Search } from 'lucide-react'; // Import UI icons explicitly
 import { useAuth } from '../context/AuthContext';
-import ConfirmModal from './ui/ConfirmModal';
+import ConfirmModal from './ui/ConfirmModal.tsx';
 
-import { supabase } from '../lib/supabase';
+import { supabase } from '../supabaseClient';
 
 
 // Type definition simulating backend response
@@ -197,7 +197,7 @@ const BentoGrid = () => {
                     id: String(item.id),
                     // Handle both snake_case (Supabase default) and PascalCase (if relevant or legacy)
                     title: item.nama_aplikasi || item.Nama_Aplikasi || 'No Title',
-                    description: item.deskripsi_aplikasi || item.Deskripsi || item.Deskripsi_Aplikasi || '',
+                    description: item.kepanjangan || item.keterangan || item.deskripsi_aplikasi || '',
                     icon: item.icon || item.Icon || 'FolderKanban',
                     link: item.link || item.Link || '#',
                     // Cycle through colors
